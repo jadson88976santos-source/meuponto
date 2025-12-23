@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PontoMobile Cloud - Gestão 360</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .bg-cloud { background: linear-gradient(135deg, #0f172a 0%, #334155 100%); }
+        .card-shadow { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); }
+        .negative { color: #ef4444; }
+        .positive { color: #10b981; }
+        /* Esconder scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex justify-center">
+
+    <div class="w-full max-w-md bg-white min-h-screen shadow-2xl flex flex-col relative overflow-hidden">
+        
+        <header class="bg-cloud p-6 text-white rounded-b-[2.5rem] shadow-xl z-10">
+            <div class="flex justify-between items-center mb-6">
+                <div class="flex items-center gap-2">
+                    <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                    <span class="text-[9px] font-bold tracking-widest uppercase opacity-70">Cloud Sync Active</span>
+                </div>
+                <div id="date-now" class="text-[10px] font-bold bg-white/10 px-3 py-1 rounded-full uppercase"></div>
+            </div>
+
+            <div class="text-center mb-6">
+                <div id="clock" class="text-5xl font-black tabular-nums tracking-tighter">00:00:00</div>
+                <div id="user-info" class="mt-2 opacity-80 italic text-sm">Carregando perfil...</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="registrarPonto('Entrada')" class="bg-emerald-500 hover:bg-emerald-600 p-4 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all active:scale-95 shadow-lg">
+                    <i data-lucide="play-circle" class="w-5 h-5"></i> ENTRADA
+                </button>
+                <button onclick="registrarPonto('Saída')" class="bg-rose-500 hover:bg-rose-600 p-4 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all active:scale-95 shadow-lg">
+                    <i data-lucide="stop-circle" class="w-5 h-5"></i> SAÍDA
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-6 overflow-y-auto no-scrollbar pb-28">
+            <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Contabilidade de Horas</h3>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-white border border-slate-100 p-4 rounded-3xl card-shadow text-center">
+                    <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Esta Semana</p>
+                    <div id="week-total" class="text-xl font-black text-slate-800">00:00</div>
+                </div>
+                <div class="bg-white border border-slate-100 p-4 rounded-3xl card-shadow text-center">
+                    <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Saldo Mensal</p>
+                    <div id="month-balance" class="text-xl font-black">--:--</div>
+                </div>
+            </div>
+
+            <div id="balance-alert" class="p-4 rounded-2xl mb-6 flex items-center gap-3 border transition-colors hidden">
+                <div id="alert-icon"></div>
+                <div>
+                    <p id="alert-title" class="text-xs font-black uppercase"></p>
+                    <p id="alert-msg" class="text-[10px] opacity-80"></p>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Registos de Hoje</h3>
+                <button onclick="exportarPDF()" class="text-indigo-600 flex items-center gap-1 text-[10px] font-black uppercase">
+                    <i data-lucide="file-text" class="w-4 h-4"></i> PDF
+                </button>
+            </div>
+            
+            <div id="logs-container" class="space-y-3"></div>
+        </main>
+
+        <nav class="absolute bottom-0 left-0 right-0 p-4 bg-white/90 backdrop-blur-lg flex justify-around border-t border-slate-100 z-20">
+            <button onclick="location.reload()" class="p-2 text-indigo-600"><i data-lucide="layout-dashboard"></i></button>
+            <button onclick="abrirConfig()" class="p-2 text-slate-400"><i data-lucide="settings"></i></button>
+            <button onclick="limparRegistros()" class="p-2 text-slate-400"><i data-lucide="trash-2"></i></button>
+        </nav>
+
+        <div id="modal-config" class="fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-6 hidden">
+            <div class="bg-white w-full rounded-[2.5rem] p-8 space-y-4">
+                <h2 class="text-xl font-black text-slate-800 text-center">Configurar Colaborador</h2>
+                <input type="text" id="cfg-nome" placeholder="Nome Completo" class="w-full p-4 rounded-2xl bg-slate-100 outline-none focus:ring-2 ring-indigo-500">
+                <input type="text" id="cfg-funcao" placeholder="Função / Cargo" class="w-full p-4 rounded-2xl bg-slate-100 outline-none focus:ring-2 ring-indigo-500">
+                <div>
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-2">Carga Horária Diária</label>
+                    <input type="time" id="cfg-carga" value="08:00" class="w-full p-4 rounded-2xl bg-slate-100">
+                </div>
+                <button onclick="salvarConfig()" class="w-full bg-indigo-600 text-white font-black p-4 rounded-2xl shadow-xl">SALVAR</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let logs = JSON.parse(localStorage.getItem('cloud_ponto_logs') || '[]');
+        let user = JSON.parse(localStorage.getItem('cloud_ponto_user') || 'null');
+
+        function init() {
+            if (!user) {
+                document.getElementById('modal-config').classList.remove('hidden');
+            } else {
+                updateDashboard();
+            }
+            setInterval(updateClock, 1000);
+            updateClock();
+            lucide.createIcons();
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('pt-PT');
+            document.getElementById('date-now').textContent = now.toLocaleDateString('pt-PT', { day: '2-digit', month: 'short' });
+        }
+
+        function registrarPonto(tipo) {
+            if (!user) return abrirConfig();
+            
+            // Validação básica para evitar registros duplicados do mesmo tipo seguidos
+            if (logs.length > 0 && logs[0].tipo === tipo) {
+                alert(`O último registro já foi uma ${tipo}!`);
+                return;
+            }
+
+            const agora = new Date();
+            const log = {
+                id: Date.now(),
+                tipo,
+                hora: agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+                data: agora.toLocaleDateString('pt-PT'),
+                timestamp: agora.getTime()
+            };
+            logs.unshift(log);
+            saveData();
+            updateDashboard();
+        }
+
+        function saveData() {
+            localStorage.setItem('cloud_ponto_logs', JSON.stringify(logs));
+        }
+
+        function updateDashboard() {
+            if (!user) return;
+            document.getElementById('user-info').textContent = `${user.nome} • ${user.funcao}`;
+            renderLogs();
+            calcularContabilidade();
+        }
+
+        function calcularContabilidade() {
+            const cargaMs = timeToMs(user.carga);
+            const agora = new Date();
+            
+            const inicioSemana = new Date(agora);
+            inicioSemana.setDate(agora.getDate() - agora.getDay());
+            inicioSemana.setHours(0,0,0,0);
+
+            const totalSemana = somarTrabalhado(inicioSemana.getTime());
+            
+            // Cálculo de Saldo Mensal baseado nos dias que tiveram ponto
+            const diasUnicos = [...new Set(logs.map(l => l.data))];
+            let saldoTotalMs = 0;
+
+            diasUnicos.forEach(dia => {
+                const trabalhadoNoDia = somarTrabalhadoNoDia(dia);
+                saldoTotalMs += (trabalhadoNoDia - cargaMs);
+            });
+
+            document.getElementById('week-total').textContent = msToTime(totalSemana);
+            
+            const balEl = document.getElementById('month-balance');
+            balEl.textContent = (saldoTotalMs >= 0 ? '+' : '-') + msToTime(Math.abs(saldoTotalMs));
+            balEl.className = `text-xl font-black ${saldoTotalMs >= 0 ? 'positive' : 'negative'}`;
+
+            atualizarAlerta(saldoTotalMs);
+        }
+
+        function somarTrabalhado(desdeTimestamp) {
+            const logsPeriodo = logs.filter(l => l.timestamp >= desdeTimestamp).sort((a,b) => a.timestamp - b.timestamp);
+            let total = 0, ent = null;
+            logsPeriodo.forEach(l => {
+                if (l.tipo === 'Entrada') ent = l.timestamp;
+                else if (l.tipo === 'Saída' && ent) { 
+                    total += (l.timestamp - ent); 
+                    ent = null; 
+                }
+            });
+            return total;
+        }
+
+        function renderLogs() {
+            const container = document.getElementById('logs-container');
+            const hoje = new Date().toLocaleDateString('pt-PT');
+            const logsHoje = logs.filter(l => l.data === hoje);
+
+            container.innerHTML = logsHoje.map(l => `
+                <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                    <div class="flex items-center gap-3 text-xs font-bold">
+                        <div class="p-2 rounded-lg ${l.tipo === 'Entrada' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}">
+                            <i data-lucide="${l.tipo === 'Entrada' ? 'arrow-down-left' : 'arrow-up-right'}" class="w-4 h-4"></i>
+                        </div>
+                        ${l.tipo}
+                    </div>
+                    <span class="text-sm font-black text-slate-900">${l.hora}</span>
+                </div>
+            `).join('') || '<p class="text-center py-4 text-xs opacity-40 italic">Nenhum registro hoje</p>';
+            lucide.createIcons();
+        }
+
+        function atualizarAlerta(saldo) {
+            const box = document.getElementById('balance-alert');
+            const title = document.getElementById('alert-title');
+            const msg = document.getElementById('alert-msg');
+            const icon = document.getElementById('alert-icon');
+
+            box.classList.remove('hidden');
+            if (saldo >= 0) {
+                box.className = "p-4 rounded-2xl mb-6 flex items-center gap-3 border border-emerald-100 bg-emerald-50 text-emerald-700";
+                title.textContent = "Saldo Positivo";
+                msg.textContent = "Bom trabalho! Você tem horas acumuladas.";
+                icon.innerHTML = '<i data-lucide="trending-up"></i>';
+            } else {
+                box.className = "p-4 rounded-2xl mb-6 flex items-center gap-3 border border-rose-100 bg-rose-50 text-rose-700";
+                title.textContent = "Saldo Negativo";
+                msg.textContent = "Atenção à sua carga horária mensal.";
+                icon.innerHTML = '<i data-lucide="trending-down"></i>';
+            }
+            lucide.createIcons();
+        }
+
+        function somarTrabalhadoNoDia(dia) {
+            const diaLogs = logs.filter(l => l.data === dia).sort((a,b) => a.timestamp - b.timestamp);
+            let total = 0, ent = null;
+            diaLogs.forEach(l => {
+                if (l.tipo === 'Entrada') ent = l.timestamp;
+                else if (l.tipo === 'Saída' && ent) { total += (l.timestamp - ent); ent = null; }
+            });
+            return total;
+        }
+
+        function exportarPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const cargaMs = timeToMs(user.carga);
+
+            doc.setFillColor(15, 23, 42);
+            doc.rect(0, 0, 210, 40, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(18);
+            doc.text("RELATÓRIO DE PONTO", 15, 20);
+            doc.setFontSize(10);
+            doc.text(`${user.nome} | ${user.funcao}`, 15, 30);
+
+            const dias = [...new Set(logs.map(l => l.data))].sort((a,b) => b.split('/').reverse().join('') - a.split('/').reverse().join(''));
+            const body = dias.map(d => {
+                const trabMs = somarTrabalhadoNoDia(d);
+                const saldo = trabMs - cargaMs;
+                return [d, msToTime(trabMs), (saldo >= 0 ? '+' : '-') + msToTime(Math.abs(saldo))];
+            });
+
+            doc.autoTable({
+                startY: 50,
+                head: [['DATA', 'TRABALHADO', 'SALDO']],
+                body: body,
+                headStyles: { fillColor: [15, 23, 42] }
+            });
+
+            doc.save(`Ponto_${user.nome}.pdf`);
+        }
+
+        function salvarConfig() {
+            const nome = document.getElementById('cfg-nome').value;
+            const funcao = document.getElementById('cfg-funcao').value;
+            const carga = document.getElementById('cfg-carga').value;
+
+            if(!nome || !funcao) return alert("Preencha todos os campos!");
+
+            user = { nome, funcao, carga };
+            localStorage.setItem('cloud_ponto_user', JSON.stringify(user));
+            document.getElementById('modal-config').classList.add('hidden');
+            updateDashboard();
+        }
+
+        function timeToMs(t) { 
+            const [h, m] = t.split(':').map(Number); 
+            return (h * 3600 + m * 60) * 1000; 
+        }
+        
+        function msToTime(ms) {
+            const h = Math.floor(ms / 3600000);
+            const m = Math.floor((ms % 3600000) / 60000);
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        function abrirConfig() { document.getElementById('modal-config').classList.remove('hidden'); }
+        function limparRegistros() { 
+            if(confirm("Deseja apagar todos os dados?")) { 
+                localStorage.clear(); 
+                location.reload(); 
+            } 
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
